@@ -11,7 +11,7 @@ DEVTO_API_KEY = os.environ["DEVTO_API_KEY"]
 async def generate_article() -> tuple[str, str]:
     today = datetime.date.today().isoformat()
     config = LocalAgentConfig(
-        vertex=True,
+        vertex=False,
         api_key=GEMINI_API_KEY,
         system_instructions=(
             "You are a senior software engineer and technical writer. "
