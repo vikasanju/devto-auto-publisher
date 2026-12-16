@@ -2,7 +2,7 @@ name: 24/7 Daily Antigravity Publisher
 
 on:
   schedule:
-    - cron: '0 9 * * *' # Runs automatically every day at 09:00 UTC (14:30 IST)
+    - cron: '0 14 * * *' # Runs daily at 14:00 UTC (9:00 AM EST / US morning)
   workflow_dispatch:     # Allows manual 1-click testing anytime
 
 permissions:
@@ -23,16 +23,15 @@ jobs:
       - name: Install dependencies
         run: pip install -r requirements.txt
 
-      - name: Generate and Publish Article
+      - name: Publish Next Queued Article to Dev.to
         env:
-          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
           DEVTO_API_KEY: ${{ secrets.DEVTO_API_KEY }}
         run: python scripts/auto_publish.py
 
-      - name: Archive Markdown in GitHub
+      - name: Update Queue & Archive in GitHub
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "github-actions[bot]@users.noreply.github.com"
-          git add posts/
-          git diff --staged --quiet || git commit -m "Publish daily article $(date -u +%Y-%m-%d)"
+          git add queue/ posts/
+          git diff --staged --quiet || git commit -m "Publish queued article $(date -u +%Y-%m-%d)"
           git push

@@ -1,39 +1,31 @@
-import asyncio
-import datetime
+import glob
 import os
+import shutil
 import requests
-from google.antigravity import Agent, LocalAgentConfig
 
-GEMINI_API_KEY = os.environ["GEMINI_API_KEY"]
 DEVTO_API_KEY = os.environ["DEVTO_API_KEY"]
+QUEUE_DIR = "queue"
+POSTS_DIR = "posts"
 
 
-async def generate_article() -> tuple[str, str]:
-    today = datetime.date.today().isoformat()
-    config = LocalAgentConfig(
-        vertex=False,
-        api_key=GEMINI_API_KEY,
-        system_instructions=(
-            "You are a senior software engineer and technical writer. "
-            "Write an original, practical technical article in clean Markdown. "
-            "Start the first line with an H1 title (# Title). "
-            "Include clear headings, concise explanations, and working code examples."
-        ),
-    )
+def get_next_queued_article() -> str | None:
+    files = sorted(glob.glob(os.path.join(QUEUE_DIR, "*.md")))
+    return files[0] if files else None
 
-    prompt = (
-        f"Today's date is {today}. Write an in-depth, practical tutorial on a "
-        "specific, non-generic topic in AI engineering, developer automation, or cloud architecture."
-    )
 
-    async with Agent(config) as agent:
-        response = await agent.chat(prompt)
-        markdown_text = (await response.text()).strip()
+def parse_markdown_article(filepath: str) -> tuple[str, str]:
+    with open(filepath, "r", encoding="utf-8") as f:
+        markdown_text = f.read().strip()
 
     lines = markdown_text.splitlines()
-    title = lines[0].lstrip("# ").strip() if lines and lines[0].startswith("#") else f"Engineering Notes - {today}"
-    # Remove duplicate H1 from body since Dev.to renders the title field separately
-    body = "\n".join(lines[1:]).strip() if lines and lines[0].startswith("#") else markdown_text
+    if lines and lines[0].startswith("#"):
+        title = lines[0].lstrip("# ").strip()
+        # Remove duplicate H1 from body since Dev.to renders the title field separately
+        body = "\n".join(lines[1:]).strip()
+    else:
+        title = os.path.splitext(os.path.basename(filepath))[0].replace("-", " ")
+        body = markdown_text
+
     return title, body
 
 
@@ -45,9 +37,9 @@ def publish_to_devto(title: str, body_markdown: str) -> str:
     payload = {
         "article": {
             "title": title,
-            "published": True,  # Set to False if you want drafts first
+            "published": True,
             "body_markdown": body_markdown,
-            "tags": ["ai", "programming", "automation", "tutorial"],
+            "tags": ["ai", "programming", "mcp", "architecture"],
         }
     }
 
@@ -58,16 +50,20 @@ def publish_to_devto(title: str, body_markdown: str) -> str:
     return article_url
 
 
-async def main():
-    title, body = await generate_article()
+def main():
+    next_file = get_next_queued_article()
+    if not next_file:
+        print("No queued articles found in queue/. Nothing to publish.")
+        return
 
-    today = datetime.date.today().isoformat()
-    os.makedirs("posts", exist_ok=True)
-    with open(f"posts/{today}.md", "w", encoding="utf-8") as f:
-        f.write(f"# {title}\n\n{body}\n")
-
+    title, body = parse_markdown_article(next_file)
     publish_to_devto(title, body)
+
+    os.makedirs(POSTS_DIR, exist_ok=True)
+    dest = os.path.join(POSTS_DIR, os.path.basename(next_file))
+    shutil.move(next_file, dest)
+    print(f"Moved {next_file} -> {dest}")
 
 
 if __name__ == "__main__":
-    asyncio.run(main())
+    main()
